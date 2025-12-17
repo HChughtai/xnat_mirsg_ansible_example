@@ -1,0 +1,7 @@
+---
+collections:
+  - name: ansible.posix
+  - name: mirsg.infrastructure
+    type: git
+    source: https://github.com/UCL-MIRSG/ansible-collection-infra.git
+    version: 1.44.0

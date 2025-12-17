@@ -1,0 +1,188 @@
+---
+# mirsg.infrastructure.tomcat
+tomcat_version: 9.0.111
+tomcat_binary_url:
+  https://dlcdn.apache.org/tomcat/tomcat-{{ tomcat_version.split('.')[0] }}/v{{
+  tomcat_version }}/bin/apache-tomcat-{{ tomcat_version }}.tar.gz
+tomcat_owner: tomcat
+tomcat_group: tomcat
+
+tomcat_webapp_name: ROOT
+tomcat_root: /usr/share/tomcat/webapps/{{ tomcat_webapp_name }}
+tomcat_root_webapp: "{{ tomcat_root }}.war"
+
+tomcat_catalina_home: /usr/share/tomcat
+tomcat_catalina_opts: >-
+  -Dxnat.home={{ xnat_home_dir }} -Xms{{ java_mem.Xms | default("512M") }}
+  -Xmx{{ java_mem.Xmx | default("1G") }} -XX:MetaspaceSize={{
+  java_mem.MetaspaceSize | default("100M") }} -XX:+UseG1GC -server
+
+tomcat_hostname: localhost
+tomcat_port: 8080
+
+tomcat_backup_directory: /usr/share/tomcat_bkp
+tomcat_items_to_restore:
+  - "{{ tomcat_backup_directory }}/webapps"
+  - "{{ tomcat_backup_directory }}/logs"
+  - "{{ tomcat_backup_directory }}/install_downloads"
+  - "{{ tomcat_backup_directory }}/.postgresql"
+
+postgresql_client:
+  server_certificate_filename: /usr/share/tomcat/.postgresql/root.crt # where to copy the server certificate to on the client
+
+# mirsg.infrastructure.ssl_certificates
+postgresql_client_ssl_certificate:
+  owner: "{{ tomcat_owner }}"
+  group: "{{ tomcat_owner }}"
+  certificate_directory: /usr/share/tomcat/.postgresql
+  privatekey_filename: /usr/share/tomcat/.postgresql/postgresql.key
+  use_pk8: true
+  pk8_filename: /usr/share/tomcat/.postgresql/postgresql.pk8
+  csr_filename: /usr/share/tomcat/.postgresql/postgresql.csr
+  csr_common_name: "{{ web_server.host }}"
+  certificate_filename: /usr/share/tomcat/.postgresql/postgresql.crt
+  provider: selfsigned
+  selfsigned_not_after: +3650d
+  cache_filename: "{{ database_client_certificate_cache_filename }}" # where to store the client certificate in cache
+
+java:
+  keystore_path: /usr/lib/jvm/jre/lib/security/cacerts/
+
+java_keystore:
+  keystore_pass: "{{ vault_keystore_password }}"
+
+# mirsg.infrastructure.ssl_certificates
+xnat_ssl_certificate:
+  owner: root
+  group: root
+  certificate_directory: "{{ ssl.cert_directory }}"
+  privatekey_filename: "{{ ssl.server_key }}"
+  use_pk8: false
+  csr_filename: "{{ ssl.cert_directory }}/test-xnat.csr"
+  csr_common_name: "{{ web_server.host }}"
+  csr_subject_alt_name:
+    - IP:{{ web_server.ip }}
+  certificate_filename: "{{ ssl.server_cert }}"
+  provider: selfsigned
+  selfsigned_not_after: +3650d
+
+# mirsg.infrastructure.nginx
+nginx_add_default_server: false
+nginx_use_ssl: "{{ ssl.use_ssl }}"
+nginx_server_name: "{{ web_server.host }}"
+nginx_upstream_listen_port: 8104
+nginx_proxy_port: 8080 # tomcat
+nginx_root: /usr/share/tomcat/webapps/ROOT
+nginx_app_access_log: "{{ nginx_log_folder }}/xnat.access.log"
+nginx_app_error_log: "{{ nginx_log_folder }}/xnat.error.log"
+nginx_server_cert_cache: "{{ ssl.server_cert }}"
+nginx_server_key_cache: "{{ ssl.server_key }}"
+
+diffie_helman_size_bits: 4096
+
+# Mail server settings
+xnat_smtp_enabled: "true"
+xnat_smtp_hostname: smtp.test.com
+xnat_smtp_port: "25"
+
+# mirsg.infrastructure.xnat
+xnat:
+  owner: "{{ tomcat_owner }}"
+  group: "{{ tomcat_group }}"
+  install_downloads: "{{ tomcat_catalina_home }}/install_downloads"
+  pipeline_install_dir: "{{ tomcat_catalina_home }}/pipeline_installer"
+  processingUrl: ""
+
+xnat_source:
+  war_file_name: xnat-web-{{ xnat_version }}.war
+  plugins_downloads_dir: /ansible/downloads/xnat_plugins
+  xnat_downloads_dir: /ansible/downloads/xnat
+  pipeline_installer_file_name:
+    pipeline-installer-{{ xnat_pipeline_version }}.tar
+  xnat_war_url:
+    https://api.bitbucket.org/2.0/repositories/xnatdev/xnat-web/downloads/xnat-web-{{
+    xnat_version }}.war
+  pipelines_url:
+    https://api.github.com/repos/NrgXnat/xnat-pipeline-engine/tarball/{{
+    xnat_pipeline_version }}
+  context_file_location: /usr/share/tomcat/webapps/ROOT/META-INF/context.xml
+
+xnat_data_dir: /data
+xnat_root_dir: "{{ xnat_data_dir }}/xnat"
+xnat_home_dir: "{{ xnat_root_dir }}/home"
+
+xnat_common_config:
+  admin_email: test@test.com
+  restrictUserListAccessToAdmins: true
+  uiAllowNonAdminProjectCreation: false
+  allowNonAdminsToClaimUnassignedSessions: true
+  reloadPrearcDatabaseOnStartup: true
+  par: false
+  primaryAdminUsername: "{{ xnat_service_admin.username }}"
+  receivedFileUser: "{{ xnat_service_admin.username }}"
+  ipsThatCanSendEmailsThroughRest: ^.*$
+  # "^.*$" for all IPs
+  sessionXmlRebuilderInterval: "5"
+  enabledProviders:
+    - "{{ xnat_oidc_provider_id }}"
+    - localdb
+  enableSitewideAnonymizationScript: true
+
+xnat_service_admin:
+  username: test_service
+  firstname: TEST
+  lastname: SERVICE
+  password: "{{ vault_service_admin_password }}"
+
+# LDAP configuration
+xnat_ldap_enabled: false
+
+# OIDC Configuration
+xnat_oidc_enabled: false
+
+# Set the site-wide logo, allowing individual servers to override the default by setting custom_logo
+xnat_config_logo: "{{ custom_logo | default('/images/ucl/arc_logo.png') }}"
+
+# Set the site-wide anonymisations script, allowing individual servers to override the default by setting custom_xnat_sitewide_anonymization_script
+default_sitewide_anonymization_script:
+  "{{ lookup('template', '{{ inventory_dir
+  }}/../templates/common_sitewide_anonymization_script.j2') | to_json }}"
+xnat_sitewide_anonymization_script:
+  "{{ custom_sitewide_anonymization_script |
+  default(default_sitewide_anonymization_script) }}"
+
+xnat_plugin_urls:
+  - https://bitbucket.org/xnatx/openid-auth-plugin/downloads/openid-auth-plugin-1.3.1-xpl.jar
+  - https://api.bitbucket.org/2.0/repositories/xnatdev/xsync/downloads/xsync-plugin-all-1.8.1.jar
+  - https://xnat.org/files/ohif-viewer-xnat-plugin/ohif-viewer-3.7.1-fat.jar
+  - https://api.bitbucket.org/2.0/repositories/xnatx/ml-schema-plugin/downloads/ml-schema-plugin-1.0.0.jar
+  - https://api.bitbucket.org/2.0/repositories/xnatx/datasets-schema-plugin/downloads/datasets-schema-plugin-1.0.0.jar
+  - https://api.bitbucket.org/2.0/repositories/xnatdev/xnat-image-viewer-plugin/downloads/ximgview-plugin-1.0.2.jar
+  - https://api.bitbucket.org/2.0/repositories/xnatx/xnatx-dxm-settings-plugin/downloads/dxm-settings-plugin-1.0.jar
+  - https://api.bitbucket.org/2.0/repositories/xnatx/pipeline_engine_plugin/downloads/pipeline_engine_ui-1.1.0-xpl.jar
+
+# mirsg.infrastructure.firewalld - firewall rules
+firewalld_internal_zone_open_services:
+  - http
+  - https
+  - ssh
+firewalld_public_zone_open_services:
+  - http
+  - https
+firewalld_work_zone_open_services:
+  - http
+  - https
+
+firewalld_internal_zone_ports:
+  - "{{ nginx_upstream_listen_port }}"
+
+firewalld_work_zone_ports:
+  - "{{ nginx_upstream_listen_port }}"
+
+firewalld_public_zone_ports:
+  - "{{ nginx_upstream_listen_port }}"
+
+# mirsg.infrastructure.firewalld - firewall rules
+# IP ranges allowing SSH access
+firewalld_internal_zone_sources:
+  - 10.134.11.1/24

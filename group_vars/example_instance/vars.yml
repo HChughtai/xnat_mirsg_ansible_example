@@ -1,0 +1,50 @@
+---
+external_storage_drive: /data/test_instance
+
+# Set this to true if selinux is enabled on the hosting OS
+selinux_enabled: true
+
+xnat_server_specific_plugin_urls:
+  - https://api.bitbucket.org/2.0/repositories/xnatdev/container-service/downloads/container-service-3.7.1-fat.jar
+  - https://api.bitbucket.org/2.0/repositories/xnatx/xnatx-batch-launch-plugin/downloads/batch-launch-0.8.0-xpl.jar
+  - https://github.com/VUIIS/dax/raw/main/misc/xnat-plugins/dax-plugin-genProcData-1.4.2.jar
+
+# web server VM
+web_server:
+  host: "{{ hostvars['test_xnat_web']['hostname'] }}"
+  url: https://{{ hostvars['test_xnat_web']['hostname'] }}
+  ip: "{{ hostvars['test_xnat_web']['ansible_ip'] }}"
+  storage_dir: "{{ external_storage_drive }}/data"
+
+# database server VM
+db_server:
+  host: "{{ hostvars['test_xnat_db']['hostname'] }}"
+  ip: "{{ hostvars['test_xnat_db']['ansible_ip'] }}"
+  port: 5432
+  listen_addresses: "*"
+  postgresql_database: xnat
+  postgresql_user: xnatadmin
+  postgresql_password: "{{ vault_postgres_xnat_password }}"
+  storage_dir: /var/lib/pgsql
+  data_dir: /var/lib/pgsql/{{ postgresql_version }}/data
+  backups_dir: "{{ external_storage_drive }}/pgsql/backups"
+
+# SSL certificate settings
+ssl:
+  use_ssl: true
+  validate_certs: false
+  cert_directory: /root/cert
+  server_cert: /root/cert/test-xnat.crt
+  server_key: /root/cert/test-xnat.key
+
+# XNAT configuration
+xnat_config:
+  site_name: TEST_XNAT
+  site_description: >-
+    <h1>test-xnat</h1>
+  admin_password: "{{ vault_admin_password }}"
+
+java_mem:
+  Xms: 4G
+  Xmx: 6G
+  MetaspaceSize: 300M
